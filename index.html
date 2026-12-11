@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily cash book</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b5d6b">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="A daily cash book app for tracking cash in hand and your own bank accounts in taka. Each day starts from the previous day's closing balances; you add money received, money given, and transfers between cash and banks, and the app shows each balance. It also totals amounts by person and keeps a history of past days, like a simple khata or ledger.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2023);--ink:light-dark(#111,#eee);--mut:light-dark(#5d6168,#9aa0a8);--line:light-dark(#d4d6da,#2c2f33);--acc:#ff4f00;--in:light-dark(#0a7a3d,#4cd48a);--out:light-dark(#c4320a,#ff7a52);--tr:light-dark(#1f5fbf,#7fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:16px 16px 60px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;width:100%}
+h2{font-size:20px;margin:28px 0 10px}
+.mut{color:var(--mut);font-size:14px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.top{display:flex;gap:8px;align-items:center}
+.top input{flex:1}
+.hero{background:#0b5d6b;color:#fff;border-radius:18px;padding:20px;margin-top:14px}
+.hero .lbl{color:#cfe8ec;font-size:14px}
+.big{font-size:48px;font-weight:700;line-height:1.05;margin:2px 0 14px;font-variant-numeric:tabular-nums}
+.big b{color:#ffb38f;font-weight:700}
+.row4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid #2f7f8c;padding-top:12px}
+@media(min-width:560px){.row4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.row4 div{font-variant-numeric:tabular-nums}
+.row4 strong{display:block;font-size:20px}
+.row4 input{background:#094b57;border-color:#3d8d99;color:#fff;min-height:36px;padding:0 8px}
+.banks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+@media(max-width:480px){.banks{grid-template-columns:minmax(0,1fr)}}
+.bk{background:var(--card);border-radius:14px;padding:12px;border-top:4px solid var(--tr)}
+.bk .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.bk label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut);margin-top:6px}
+.bk input{min-height:34px;padding:0 8px}
+</style>
+<div class="top">
+  <button id="prev" aria-label="Previous day">‹</button>
+  <input type="date" id="day" aria-label="Date">
+  <button id="next" aria-label="Next day">›</button>
+  <button id="today">Today</button>
+</div>
+<section class="hero">
+  <div class="lbl">Cash in hand at end of day</div>
+  <div class="big">৳ <b id="closing">0</b></div>
+  <div class="row4">
+    <div><span class="lbl">Opening cash</span><input id="opening" type="number" inputmode="decimal" aria-label="Opening cash"></div>
+    <div><span class="lbl">Money Received</span><strong id="tin" style="color:#7dffb4">0</strong></div>
+    <div><span class="lbl">Money Given</span><strong id="tout" style="color:#ffb38f">0</strong></div>
+    <div><span class="lbl">Bank ⇄ Cash</span><strong id="ttr">0</strong></div>
+  </div>
+  <div class="lbl" id="carry" style="margin-top:8px"></div>
+</section>
+<div class="banks" id="banks"></div>
+<form id="af" style="margin-top:8px;grid-template-columns:minmax(0,1fr) auto;padding:12px"><input id="an" placeholder="Add bank or account name" autocomplete="off"><button class="add">+ Add</button></form>
+<p class="mut" style="margin:6px 2px 0">Balances carry forward each day. Set an opening once to match your bank statement.</p>
+
+<style>
+form{background:var(--card);border-radius:18px;padding:16px;margin-top:14px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.seg{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{padding:0 6px;font-size:15px}
+.seg button[aria-pressed=true]{color:#fff;border-color:transparent}
+.seg button[aria-pressed=true].in{background:var(--in)}
+.seg button[aria-pressed=true].out{background:var(--out)}
+.seg button[aria-pressed=true].tr{background:var(--tr)}
+.full{grid-column:1/-1}
+.add{background:var(--acc);color:#fff;border:0;font-weight:700}
+form label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+</style>
+<form id="f">
+  <div class="seg"><button type="button" class="in" data-t="in" aria-pressed="false">+ Received</button><button type="button" class="out" data-t="out" aria-pressed="true">− Given</button><button type="button" class="tr" data-t="tr" aria-pressed="false">⇄ Transfer</button></div>
+  <input id="name" class="nt" list="names" placeholder="Name (e.g. Shewly, Market)" autocomplete="off">
+  <input id="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ৳" required>
+  <select id="cat" class="nt" aria-label="Category"></select>
+  <select id="ac" class="nt" aria-label="Paid from / into"></select>
+  <label class="tt" hidden>From<select id="from"></select></label>
+  <label class="tt" hidden>To<select id="to"></select></label>
+  <input id="note" class="full" placeholder="Note (optional)">
+  <button class="add full" id="addBtn">Add entry</button>
+  <datalist id="names"></datalist>
+</form>
+
+<style>
+.list{background:var(--card);border-radius:18px;margin-top:14px;overflow:hidden}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}
+.it .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.it .x{min-height:40px;padding:0 12px;border:1px solid var(--out);background:none;color:var(--out);font-size:14px}
+.empty{padding:18px;color:var(--mut)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0b5d6b;color:#fff;padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:9}
+.toast button{min-height:36px;background:var(--acc);color:#fff;border:0}
+.hist .it{cursor:pointer}
+</style>
+<h2 id="lh">Entries</h2>
+<input id="q" placeholder="Search this day…" aria-label="Search entries">
+<div class="list" id="list"></div>
+<div class="bar"><button id="copy">Copy day summary</button><span class="mut" id="saved"></span></div>
+
+<h2>By person (all days)</h2>
+<div class="list" id="ppl"></div>
+<h2>History</h2>
+<div class="list hist" id="hist"></div>
+</main>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="undo">Undo</button></div>
+
+<script type="application/json" id="data">{"days":{}}</script>
+<script>
+{
+const TPL=document.documentElement.outerHTML;
+const $=id=>document.getElementById(id);
+const CATS=['Family','Self','Market','Office','Received','Other'];
+let S;try{S=JSON.parse($('data').textContent)}catch(e){S={days:{}}}
+try{const l=localStorage.getItem('cashbook_v2');if(l){const L=JSON.parse(l);if((L.v||0)>(S.v||0))S=L}}catch(e){}
+S.days=S.days||{};S.acc=S.acc||[];let ACC;
+let type='out',undoBuf=null,art=null,timer=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-IN');
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const nice=s=>parse(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+let cur=S.days[iso(new Date())]?iso(new Date()):(Object.keys(S.days).sort().pop()||iso(new Date()));
+const ents=d=>S.days[d]?.entries||[];
+const acOf=e=>e.ac||'Cash';
+
+function sums(d){let i=0,o=0;for(const e of ents(d)){if(e.t==='in')i+=+e.a;else if(e.t==='out')o+=+e.a}return{i,o}}
+function delta(d,ac){let v=0;for(const e of ents(d)){if(e.t==='in'&&acOf(e)===ac)v+=+e.a;else if(e.t==='out'&&acOf(e)===ac)v-=+e.a;else if(e.t==='tr'){if(e.f===ac)v-=+e.a;if(e.to===ac)v+=+e.a}}return v}
+function setOpen(d,ac){const D=S.days[d];if(!D)return null;const v=ac==='Cash'?D.opening:D.ob?.[ac];return v==null||v===''?null:+v}
+function opening(d,ac='Cash'){
+  const s=setOpen(d,ac);if(s!=null)return{v:s,auto:false};
+  const prev=Object.keys(S.days).filter(k=>k<d).sort().pop();
+  return{v:prev?closing(prev,ac):0,auto:true,from:prev};
+}
+function closing(d,ac='Cash'){return opening(d,ac).v+delta(d,ac)}
+function day(d){return S.days[d]||(S.days[d]={opening:null,entries:[]})}
+
+$('cat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
+function refreshAcc(){ACC=['Cash',...S.acc];const o=ACC.map(a=>`<option>${esc(a)}</option>`).join('');
+for(const id of ['ac','from','to']){const v=$(id).value;$(id).innerHTML=o;if(ACC.includes(v))$(id).value=v}
+if($('to').value===$('from').value)$('to').value=ACC[1]||'Cash'}
+refreshAcc();
+function setType(t){type=t;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
+  const tr=t==='tr';document.querySelectorAll('.nt').forEach(x=>x.hidden=tr);document.querySelectorAll('.tt').forEach(x=>x.hidden=!tr);
+  if(!tr)$('cat').value=t==='in'?'Received':'Family'}
+setType('out');
+
+function rowHtml(e){
+  if(e.t==='tr')return`<div class="it"><div><div>${esc(e.f)} → ${esc(e.to)}</div><div class="mut">Transfer${e.x?' · '+esc(e.x):''}</div></div><div class="a" style="color:var(--tr)">⇄ ${fmt(+e.a)}</div><button class="x" data-k="${e.k}">Delete</button></div>`;
+  const ac=acOf(e);
+  return`<div class="it"><div><div>${esc(e.n)}</div><div class="mut">${esc(e.c)}${ac!=='Cash'?' · '+esc(ac):''}${e.x?' · '+esc(e.x):''}</div></div><div class="a" style="color:var(--${e.t})">${e.t==='in'?'+':'−'} ${fmt(+e.a)}</div><button class="x" data-k="${e.k}">Delete</button></div>`;
+}
+function render(){
+  $('day').value=cur;
+  const op=opening(cur),{i,o}=sums(cur);
+  let ci=0,co=0;for(const e of ents(cur))if(e.t!=='tr'&&acOf(e)==='Cash')e.t==='in'?ci+=+e.a:co+=+e.a;
+  const tr=delta(cur,'Cash')-ci+co;
+  $('opening').value=op.v;
+  $('carry').textContent=op.auto?(op.from?'Opening cash carried from '+nice(op.from):'Set your opening cash'):'Opening cash set by you';
+  $('tin').textContent=fmt(ci);$('tout').textContent=fmt(co);$('ttr').textContent=(tr>0?'+':tr<0?'−':'')+fmt(Math.abs(tr));
+  $('closing').textContent=fmt(closing(cur));
+  $('banks').innerHTML=ACC.slice(1).map((a,j)=>{const ob=opening(cur,a);return`<div class="bk"><div class="mut" style="display:flex;justify-content:space-between;gap:6px">${esc(a)}<button class="rm" data-r="${j+1}" style="min-height:28px;padding:0 8px;font-size:12px;border-color:var(--out);color:var(--out)">Remove</button></div><div class="v">৳ ${fmt(closing(cur,a))}</div><label>Opening<input type="number" inputmode="decimal" data-b="${j+1}" value="${ob.v}" aria-label="${esc(a)} opening"></label></div>`}).join('');
+  $('lh').textContent='Entries · '+nice(cur);
+  const q=$('q').value.trim().toLowerCase();
+  const es=ents(cur).map((e,k)=>({...e,k})).filter(e=>!q||[e.n,e.c,e.x,e.f,e.to,e.ac].join(' ').toLowerCase().includes(q));
+  $('list').innerHTML=es.length?es.map(rowHtml).join(''):'<div class="empty">No entries for this day yet.</div>';
+  const P={};for(const d in S.days)for(const e of S.days[d].entries){if(e.t==='tr')continue;const p=P[e.n]||(P[e.n]={i:0,o:0});e.t==='in'?p.i+=+e.a:p.o+=+e.a}
+  const pk=Object.keys(P).sort((a,b)=>(P[b].i+P[b].o)-(P[a].i+P[a].o));
+  $('ppl').innerHTML=pk.length?pk.map(n=>`<div class="it"><div>${esc(n)}</div><div class="a" style="color:var(--in)">${P[n].i?'+'+fmt(P[n].i):''}</div><div class="a" style="color:var(--out)">${P[n].o?'−'+fmt(P[n].o):''}</div></div>`).join(''):'<div class="empty">Nothing yet.</div>';
+  $('names').innerHTML=pk.map(n=>`<option value="${esc(n)}">`).join('');
+  const ds=Object.keys(S.days).filter(d=>S.days[d].entries.length||S.days[d].opening!=null||S.days[d].ob).sort().reverse();
+  $('hist').innerHTML=ds.length?ds.map(d=>{const s=sums(d);return`<div class="it" data-d="${d}" tabindex="0"><div>${nice(d)}<div class="mut">Received ${fmt(s.i)} · Given ${fmt(s.o)}</div></div><div></div><div class="a">Cash ৳ ${fmt(closing(d))}</div></div>`}).join(''):'<div class="empty">No days yet.</div>';
+}
+
+function save(){
+  S.v=Date.now();
+  try{localStorage.setItem('cashbook_v2',JSON.stringify(S))}catch(e){}
+  $('saved').textContent='Saving…';
+  clearTimeout(timer);timer=setTimeout(pub,900);
+}
+async function pub(){
+  if(!art){$('saved').textContent='Saved on this device';return}
+  const json=JSON.stringify(S).replace(/</g,'\\u003c');
+  const html='<!DOCTYPE html>\n'+TPL.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+json+b);
+  try{await art.publish(html);$('saved').textContent='Saved'}catch(e){$('saved').textContent=(e&&/not_(granted|writer)/.test(e.code||e.message))?'View only':'Saved on this device'}
+}
+
+document.querySelector('.seg').onclick=ev=>{const b=ev.target.closest('button');if(b)setType(b.dataset.t)};
+$('f').onsubmit=ev=>{ev.preventDefault();const a=parseFloat($('amt').value),x=$('note').value.trim();if(!(a>0))return;
+  let e;
+  if(type==='tr'){const f=$('from').value,to=$('to').value;if(f===to){$('saved').textContent='From and To must be different';return}e={t:'tr',f,to,a}}
+  else{const n=$('name').value.trim();if(!n){$('name').focus();return}e={t:type,n,a,c:$('cat').value};if($('ac').value!=='Cash')e.ac=$('ac').value}
+  if(x)e.x=x;day(cur).entries.push(e);
+  $('name').value='';$('amt').value='';$('note').value='';render();save()};
+$('list').onclick=ev=>{const b=ev.target.closest('.x');if(!b)return;const k=+b.dataset.k;const e=S.days[cur].entries.splice(k,1)[0];undoBuf={d:cur,k,e};
+  $('tmsg').textContent='Deleted '+(e.n||'transfer');$('toast').style.display='flex';setTimeout(()=>{$('toast').style.display='none'},5000);render();save()};
+$('undo').onclick=()=>{if(!undoBuf)return;day(undoBuf.d).entries.splice(undoBuf.k,0,undoBuf.e);undoBuf=null;$('toast').style.display='none';render();save()};
+$('opening').onchange=()=>{const v=$('opening').value;day(cur).opening=v===''?null:+v;render();save()};
+$('banks').onchange=ev=>{const i=ev.target.dataset.b;if(!i)return;const D=day(cur);D.ob=D.ob||{};const v=ev.target.value;if(v==='')delete D.ob[ACC[i]];else D.ob[ACC[i]]=+v;render();save()};
+$('af').onsubmit=ev=>{ev.preventDefault();const n=$('an').value.trim();if(!n)return;if(ACC.some(a=>a.toLowerCase()===n.toLowerCase())){$('saved').textContent='Already added';return}S.acc.push(n);$('an').value='';refreshAcc();render();save()};
+$('banks').onclick=ev=>{const b=ev.target.closest('.rm');if(!b)return;const a=ACC[+b.dataset.r];
+  const used=Object.values(S.days).some(D=>D.entries.some(e=>e.ac===a||e.f===a||e.to===a));
+  if(used){$('saved').textContent='"'+a+'" has entries – delete them first';return}
+  S.acc=S.acc.filter(x=>x!==a);for(const D of Object.values(S.days))if(D.ob)delete D.ob[a];refreshAcc();render();save()};
+$('day').onchange=()=>{if($('day').value){cur=$('day').value;render()}};
+const shift=n=>{const d=parse(cur);d.setDate(d.getDate()+n);cur=iso(d);render()};
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclick=()=>{cur=iso(new Date());render()};
+$('q').oninput=render;
+$('hist').onclick=ev=>{const r=ev.target.closest('[data-d]');if(r){cur=r.dataset.d;render();scrollTo({top:0,behavior:'smooth'})}};
+$('hist').onkeydown=ev=>{if(ev.key==='Enter')$('hist').onclick(ev)};
+$('copy').onclick=async()=>{const op=opening(cur),{i,o}=sums(cur);
+  const t=['Cash book – '+nice(cur),'Opening cash: ৳'+fmt(op.v),...ents(cur).map(e=>e.t==='tr'?'⇄ '+e.f+' → '+e.to+': ৳'+fmt(+e.a):(e.t==='in'?'+ ':'- ')+e.n+' ('+e.c+(acOf(e)!=='Cash'?', '+acOf(e):'')+'): ৳'+fmt(+e.a)),'Money Received: ৳'+fmt(i),'Money Given: ৳'+fmt(o),'Closing cash: ৳'+fmt(closing(cur)),...ACC.slice(1).map(a=>a+': ৳'+fmt(closing(cur,a)))].join('\n');
+  try{await navigator.clipboard.writeText(t);$('saved').textContent='Copied'}catch(e){$('saved').textContent='Copy not allowed here'}};
+render();
+window.claude?.use?.('artifact').then(a=>{art=a}).catch(()=>{});
+}
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
