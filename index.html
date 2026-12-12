@@ -85,6 +85,8 @@ form label{font-size:13px;color:var(--mut);display:grid;gap:4px}
   <div class="seg"><button type="button" class="in" data-t="in" aria-pressed="false">+ Received</button><button type="button" class="out" data-t="out" aria-pressed="true">− Given</button><button type="button" class="tr" data-t="tr" aria-pressed="false">⇄ Transfer</button></div>
   <input id="name" class="nt" list="names" placeholder="Name (e.g. Shewly, Market)" autocomplete="off">
   <input id="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ৳" required>
+  <div id="more" class="full nt"></div>
+  <button type="button" id="addRow" class="full nt">+ Add another name</button>
   <select id="cat" class="nt" aria-label="Category"></select>
   <select id="ac" class="nt" aria-label="Paid from / into"></select>
   <label class="tt" hidden>From<select id="from"></select></label>
@@ -104,6 +106,10 @@ form label{font-size:13px;color:var(--mut);display:grid;gap:4px}
 .it .bt{display:flex;gap:6px}
 .it .ed{min-height:40px;padding:0 12px;border:1px solid var(--tr);background:none;color:var(--tr);font-size:14px}
 form.editing{outline:3px solid var(--tr)}
+#more{display:grid;gap:10px}#more:empty{display:none}
+.mr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px}
+.mr button{border-color:var(--out);color:var(--out);padding:0 10px;font-size:14px}
+#addRow{border-style:dashed;color:var(--mut)}
 .empty{padding:18px;color:var(--mut)}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0b5d6b;color:#fff;padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:9}
@@ -127,7 +133,7 @@ form.editing{outline:3px solid var(--tr)}
 {
 const TPL=document.documentElement.outerHTML;
 const $=id=>document.getElementById(id);
-const CATS=['Family','Self','Market','Office','Received','Other'];
+const CATS=['Family','Self','Customer','Market','Office','Received','Other'];
 let S;try{S=JSON.parse($('data').textContent)}catch(e){S={days:{}}}
 try{const l=localStorage.getItem('cashbook_v2');if(l){const L=JSON.parse(l);if((L.v||0)>(S.v||0))S=L}}catch(e){}
 S.days=S.days||{};S.acc=S.acc||[];let ACC;
@@ -208,13 +214,16 @@ $('f').onsubmit=ev=>{ev.preventDefault();const a=parseFloat($('amt').value),x=$(
   let e;
   if(type==='tr'){const f=$('from').value,to=$('to').value;if(f===to){$('saved').textContent='From and To must be different';return}e={t:'tr',f,to,a}}
   else{const n=$('name').value.trim();if(!n){$('name').focus();return}e={t:type,n,a,c:$('cat').value};if($('ac').value!=='Cash')e.ac=$('ac').value}
-  if(x)e.x=x;if(editK!=null&&S.days[editD]?.entries[editK])S.days[editD].entries[editK]=e;else day(cur).entries.push(e);
+  if(x)e.x=x;if(editK!=null&&S.days[editD]?.entries[editK])S.days[editD].entries[editK]=e;else{day(cur).entries.push(e);if(type!=='tr')for(const r of document.querySelectorAll('#more .mr')){const n2=r.querySelector('.mn').value.trim(),a2=parseFloat(r.querySelector('.ma').value);if(n2&&a2>0)day(cur).entries.push({...e,n:n2,a:a2})}}
   endEdit();render();save()};
 function startEdit(k){const e=S.days[cur]?.entries[k];if(!e)return;editK=k;editD=cur;setType(e.t);$('amt').value=e.a;$('note').value=e.x||'';
   if(e.t==='tr'){$('from').value=e.f;$('to').value=e.to}else{$('name').value=e.n;if(![...$('cat').options].some(o=>o.value===e.c))$('cat').add(new Option(e.c));$('cat').value=e.c;$('ac').value=acOf(e)}
-  $('addBtn').textContent='Update entry';$('cancelEd').hidden=false;$('f').classList.add('editing');$('f').scrollIntoView({behavior:'smooth',block:'center'})}
-function endEdit(){editK=null;editD=null;$('name').value='';$('amt').value='';$('note').value='';$('addBtn').textContent='Add entry';$('cancelEd').hidden=true;$('f').classList.remove('editing')}
+  $('more').innerHTML='';$('addRow').hidden=true;$('addBtn').textContent='Update entry';$('cancelEd').hidden=false;$('f').classList.add('editing');$('f').scrollIntoView({behavior:'smooth',block:'center'})}
+function endEdit(){editK=null;editD=null;$('more').innerHTML='';$('addRow').hidden=type==='tr';$('name').value='';$('amt').value='';$('note').value='';$('addBtn').textContent='Add entry';$('cancelEd').hidden=true;$('f').classList.remove('editing')}
 $('cancelEd').onclick=endEdit;
+function tot(){if(editK!=null)return;const rs=[...document.querySelectorAll('#more .mr')];if(!rs.length){$('addBtn').textContent='Add entry';return}let s=+$('amt').value||0;for(const r of rs)s+=+r.querySelector('.ma').value||0;$('addBtn').textContent='Add '+(rs.length+1)+' entries · ৳'+fmt(s)}
+$('amt').oninput=tot;
+$('addRow').onclick=()=>{const d=document.createElement('div');d.className='mr';d.innerHTML='<input class="mn" list="names" placeholder="Name" autocomplete="off"><input class="ma" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ৳"><button type="button">Remove</button>';d.querySelector('button').onclick=()=>{d.remove();tot()};d.querySelector('.ma').oninput=tot;$('more').append(d);d.querySelector('.mn').focus();tot()};
 $('list').onclick=ev=>{const ed=ev.target.closest('.ed');if(ed){startEdit(+ed.dataset.k);return}const b=ev.target.closest('.x');if(!b)return;if(editK!=null)endEdit();const k=+b.dataset.k;const e=S.days[cur].entries.splice(k,1)[0];undoBuf={d:cur,k,e};
   $('tmsg').textContent='Deleted '+(e.n||'transfer');$('toast').style.display='flex';setTimeout(()=>{$('toast').style.display='none'},5000);render();save()};
 $('undo').onclick=()=>{if(!undoBuf)return;day(undoBuf.d).entries.splice(undoBuf.k,0,undoBuf.e);undoBuf=null;$('toast').style.display='none';render();save()};
