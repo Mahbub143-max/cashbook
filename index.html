@@ -91,6 +91,7 @@ form label{font-size:13px;color:var(--mut);display:grid;gap:4px}
   <label class="tt" hidden>To<select id="to"></select></label>
   <input id="note" class="full" placeholder="Note (optional)">
   <button class="add full" id="addBtn">Add entry</button>
+  <button type="button" id="cancelEd" class="full" hidden>Cancel edit</button>
   <datalist id="names"></datalist>
 </form>
 
@@ -100,6 +101,9 @@ form label{font-size:13px;color:var(--mut);display:grid;gap:4px}
 .it:last-child{border-bottom:0}
 .it .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .it .x{min-height:40px;padding:0 12px;border:1px solid var(--out);background:none;color:var(--out);font-size:14px}
+.it .bt{display:flex;gap:6px}
+.it .ed{min-height:40px;padding:0 12px;border:1px solid var(--tr);background:none;color:var(--tr);font-size:14px}
+form.editing{outline:3px solid var(--tr)}
 .empty{padding:18px;color:var(--mut)}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0b5d6b;color:#fff;padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:9}
@@ -127,7 +131,7 @@ const CATS=['Family','Self','Market','Office','Received','Other'];
 let S;try{S=JSON.parse($('data').textContent)}catch(e){S={days:{}}}
 try{const l=localStorage.getItem('cashbook_v2');if(l){const L=JSON.parse(l);if((L.v||0)>(S.v||0))S=L}}catch(e){}
 S.days=S.days||{};S.acc=S.acc||[];let ACC;
-let type='out',undoBuf=null,art=null,timer=null;
+let type='out',undoBuf=null,art=null,timer=null,editK=null,editD=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-IN');
 const pad=n=>String(n).padStart(2,'0');
@@ -160,9 +164,9 @@ function setType(t){type=t;document.querySelectorAll('.seg button').forEach(b=>b
 setType('out');
 
 function rowHtml(e){
-  if(e.t==='tr')return`<div class="it"><div><div>${esc(e.f)} → ${esc(e.to)}</div><div class="mut">Transfer${e.x?' · '+esc(e.x):''}</div></div><div class="a" style="color:var(--tr)">⇄ ${fmt(+e.a)}</div><button class="x" data-k="${e.k}">Delete</button></div>`;
+  if(e.t==='tr')return`<div class="it"><div><div>${esc(e.f)} → ${esc(e.to)}</div><div class="mut">Transfer${e.x?' · '+esc(e.x):''}</div></div><div class="a" style="color:var(--tr)">⇄ ${fmt(+e.a)}</div><div class="bt"><button class="ed" data-k="${e.k}">Edit</button><button class="x" data-k="${e.k}">Delete</button></div></div>`;
   const ac=acOf(e);
-  return`<div class="it"><div><div>${esc(e.n)}</div><div class="mut">${esc(e.c)}${ac!=='Cash'?' · '+esc(ac):''}${e.x?' · '+esc(e.x):''}</div></div><div class="a" style="color:var(--${e.t})">${e.t==='in'?'+':'−'} ${fmt(+e.a)}</div><button class="x" data-k="${e.k}">Delete</button></div>`;
+  return`<div class="it"><div><div>${esc(e.n)}</div><div class="mut">${esc(e.c)}${ac!=='Cash'?' · '+esc(ac):''}${e.x?' · '+esc(e.x):''}</div></div><div class="a" style="color:var(--${e.t})">${e.t==='in'?'+':'−'} ${fmt(+e.a)}</div><div class="bt"><button class="ed" data-k="${e.k}">Edit</button><button class="x" data-k="${e.k}">Delete</button></div></div>`;
 }
 function render(){
   $('day').value=cur;
@@ -204,9 +208,14 @@ $('f').onsubmit=ev=>{ev.preventDefault();const a=parseFloat($('amt').value),x=$(
   let e;
   if(type==='tr'){const f=$('from').value,to=$('to').value;if(f===to){$('saved').textContent='From and To must be different';return}e={t:'tr',f,to,a}}
   else{const n=$('name').value.trim();if(!n){$('name').focus();return}e={t:type,n,a,c:$('cat').value};if($('ac').value!=='Cash')e.ac=$('ac').value}
-  if(x)e.x=x;day(cur).entries.push(e);
-  $('name').value='';$('amt').value='';$('note').value='';render();save()};
-$('list').onclick=ev=>{const b=ev.target.closest('.x');if(!b)return;const k=+b.dataset.k;const e=S.days[cur].entries.splice(k,1)[0];undoBuf={d:cur,k,e};
+  if(x)e.x=x;if(editK!=null&&S.days[editD]?.entries[editK])S.days[editD].entries[editK]=e;else day(cur).entries.push(e);
+  endEdit();render();save()};
+function startEdit(k){const e=S.days[cur]?.entries[k];if(!e)return;editK=k;editD=cur;setType(e.t);$('amt').value=e.a;$('note').value=e.x||'';
+  if(e.t==='tr'){$('from').value=e.f;$('to').value=e.to}else{$('name').value=e.n;if(![...$('cat').options].some(o=>o.value===e.c))$('cat').add(new Option(e.c));$('cat').value=e.c;$('ac').value=acOf(e)}
+  $('addBtn').textContent='Update entry';$('cancelEd').hidden=false;$('f').classList.add('editing');$('f').scrollIntoView({behavior:'smooth',block:'center'})}
+function endEdit(){editK=null;editD=null;$('name').value='';$('amt').value='';$('note').value='';$('addBtn').textContent='Add entry';$('cancelEd').hidden=true;$('f').classList.remove('editing')}
+$('cancelEd').onclick=endEdit;
+$('list').onclick=ev=>{const ed=ev.target.closest('.ed');if(ed){startEdit(+ed.dataset.k);return}const b=ev.target.closest('.x');if(!b)return;if(editK!=null)endEdit();const k=+b.dataset.k;const e=S.days[cur].entries.splice(k,1)[0];undoBuf={d:cur,k,e};
   $('tmsg').textContent='Deleted '+(e.n||'transfer');$('toast').style.display='flex';setTimeout(()=>{$('toast').style.display='none'},5000);render();save()};
 $('undo').onclick=()=>{if(!undoBuf)return;day(undoBuf.d).entries.splice(undoBuf.k,0,undoBuf.e);undoBuf=null;$('toast').style.display='none';render();save()};
 $('opening').onchange=()=>{const v=$('opening').value;day(cur).opening=v===''?null:+v;render();save()};
