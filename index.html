@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b5d6b">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="claude:search" content="A daily cash book app for tracking cash in hand and your own bank accounts in taka. Each day starts from the previous day's closing balances; you add money received, money given, and transfers between cash and banks, and the app shows each balance. It also totals amounts by person and keeps a history of past days, like a simple khata or ledger.">
+<meta name="claude:search" content="A daily cash book app for tracking cash in hand and your own bank accounts in taka. Each day starts from the previous day's closing balances; you add money received, money given, and transfers between cash and banks, and the app shows each balance. It also totals amounts by person and keeps a history of past days, like a simple khata or ledger. A second tab tracks chemist credit customers for a sales team member: daily sale, collection and outstanding due per customer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -29,6 +29,8 @@ h2{font-size:20px;margin:28px 0 10px}
 </head>
 <body>
 <main>
+<style>.tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;background:var(--card);padding:6px;border-radius:14px;margin-bottom:12px}.tabs button{border:0;font-weight:500}.tabs button[aria-selected=true]{background:#0b5d6b;color:#fff}</style>
+<div class="tabs" role="tablist"><button id="tCash" role="tab" aria-selected="true">Cash book</button><button id="tCred" role="tab" aria-selected="false">Chemist credit</button></div>
 <style>
 .top{display:flex;gap:8px;align-items:center}
 .top input{flex:1}
@@ -54,6 +56,7 @@ h2{font-size:20px;margin:28px 0 10px}
   <button id="next" aria-label="Next day">›</button>
   <button id="today">Today</button>
 </div>
+<div id="cashView">
 <section class="hero">
   <div class="lbl">Cash in hand at end of day</div>
   <div class="big">৳ <b id="closing">0</b></div>
@@ -134,6 +137,41 @@ form.editing{outline:3px solid var(--tr)}
 <div class="list" id="ppl"></div>
 <h2>History</h2>
 <div class="list hist" id="hist"></div>
+</div>
+<div id="credView" hidden>
+<style>
+.cr .rep2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+.cr .rep2 label{display:grid;gap:4px}
+.cr input{background:#094b57;border-color:#3d8d99;color:#fff;min-height:36px;padding:0 8px}
+.cr-it{padding:12px 14px;border-bottom:1px solid var(--line)}.cr-it:last-child{border-bottom:0}
+.cr-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.cr-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.cr-in label{font-size:13px;color:var(--mut);display:grid;gap:4px}.cr-in input{min-height:40px}
+.cr-it .bt{display:flex;gap:6px}
+.cr-it .ed{min-height:36px;padding:0 10px;border:1px solid var(--tr);background:none;color:var(--tr);font-size:13px}
+.cr-it .x{min-height:36px;padding:0 10px;border:1px solid var(--out);background:none;color:var(--out);font-size:13px}
+#crXl{grid-column:1/-1;background:#1d6f42;color:#fff;border:0;font-weight:700}
+</style>
+<section class="hero cr">
+  <div class="rep2"><label class="lbl">Team member<input id="crRepN" placeholder="Name"></label><label class="lbl">Territory<input id="crCode" placeholder="Code"></label></div>
+  <div class="lbl">Total credit due at end of day</div>
+  <div class="big">৳ <b id="crDue">0</b></div>
+  <div class="row4">
+    <div><span class="lbl">Today's sales</span><strong id="crS">0</strong></div>
+    <div><span class="lbl">Today's collection</span><strong id="crC" style="color:#7dffb4">0</strong></div>
+    <div><span class="lbl">Month sales</span><strong id="crMS">0</strong></div>
+    <div><span class="lbl">Month collection</span><strong id="crMC" style="color:#7dffb4">0</strong></div>
+  </div>
+</section>
+<form id="crAdd"><input id="crName" placeholder="Chemist name" autocomplete="off"><input id="crOb" type="number" inputmode="decimal" step="any" placeholder="Opening due ৳"><button class="add full" id="crAddBtn">+ Add chemist</button><button type="button" id="crCancel" class="full" hidden>Cancel edit</button></form>
+<h2 id="crH">Daily entry</h2>
+<input id="crQ" placeholder="Search chemist…" aria-label="Search chemist">
+<div class="list" id="crList"></div>
+<div class="bar"><button id="crCopy">Copy report for WhatsApp</button><span class="mut" id="crMsg">Sale and collection save automatically.</span></div>
+<h2>Credit Excel report</h2>
+<div class="rep"><label>From<input type="date" id="crRf"></label><label>To<input type="date" id="crRt"></label><button id="crXl">Download credit report</button></div>
+<p class="mut" id="crXmsg">Three sheets: chemist summary with collection %, daily totals, and every entry.</p>
+</div>
 </main>
 <div class="toast" id="toast"><span id="tmsg"></span><button id="undo">Undo</button></div>
 
@@ -203,6 +241,7 @@ function render(){
   $('names').innerHTML=pk.map(n=>`<option value="${esc(n)}">`).join('');
   const ds=Object.keys(S.days).filter(d=>S.days[d].entries.length||S.days[d].opening!=null||S.days[d].ob).sort().reverse();
   $('hist').innerHTML=ds.length?ds.map(d=>{const s=sums(d);return`<div class="it" data-d="${d}" tabindex="0"><div>${nice(d)}<div class="mut">Received ${fmt(s.i)} · Given ${fmt(s.o)}</div></div><div></div><div class="a">Cash ৳ ${fmt(closing(d))}</div></div>`}).join(''):'<div class="empty">No days yet.</div>';
+  crRender();
 }
 
 function save(){
@@ -288,6 +327,67 @@ $('xl').onclick=async()=>{
   if(dl){try{await dl.save({filename:fn,data:buf});M('Excel file saved')}catch(e){M(e&&e.code==='declined'?'Download cancelled':e&&e.code==='host_unavailable'?'This app cannot save files here. Open the app in a browser to download.':'Could not save the file')}}
   else{const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const l=document.createElement('a');l.href=u;l.download=fn;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);M('Excel file downloaded – check your Downloads folder')}
 };
+S.cr=S.cr||{rep:'Sayam',code:'DKB502',cust:[],days:{}};const C=S.cr;C.cust=C.cust||[];C.days=C.days||{};
+let crEd=null;
+function crDues(upto){const due={};for(const c of C.cust)due[c.id]=+c.ob||0;for(const k of Object.keys(C.days).sort()){if(k>upto)break;const D=C.days[k];for(const id in D)if(id in due)due[id]+=(+D[id].s||0)-(+D[id].c||0)}return due}
+function crRender(keep){
+  if(!keep){$('crRepN').value=C.rep||'';$('crCode').value=C.code||''}
+  const due=crDues(cur),D=C.days[cur]||{};let ts=0,tc=0,td=0,ms=0,mc=0;
+  for(const id in D){ts+=+D[id].s||0;tc+=+D[id].c||0}
+  const m=cur.slice(0,7);for(const k in C.days)if(k.startsWith(m)&&k<=cur)for(const id in C.days[k]){ms+=+C.days[k][id].s||0;mc+=+C.days[k][id].c||0}
+  for(const id in due)td+=due[id];
+  $('crDue').textContent=fmt(td);$('crS').textContent=fmt(ts);$('crC').textContent=fmt(tc);$('crMS').textContent=fmt(ms);$('crMC').textContent=fmt(mc);
+  $('crH').textContent='Daily entry · '+nice(cur)+' · '+C.cust.length+' chemists';
+  if(keep){for(const r of document.querySelectorAll('#crList .cr-it')){const d=due[r.dataset.id]||0,sp=r.querySelector('.due');sp.textContent=fmt(d);sp.style.color='var(--'+(d>0?'out':'in')+')'}return}
+  const q=$('crQ').value.trim().toLowerCase();
+  const cs=C.cust.filter(c=>!q||c.n.toLowerCase().includes(q));
+  $('crList').innerHTML=cs.length?cs.map(c=>{const r=D[c.id]||{},d=due[c.id];return`<div class="cr-it" data-id="${esc(c.id)}"><div class="cr-top"><div><b>${esc(c.n)}</b><div class="mut">Due ৳ <span class="due" style="color:var(--${d>0?'out':'in'})">${fmt(d)}</span></div></div><div class="bt"><button class="ed">Edit</button><button class="x">Remove</button></div></div><div class="cr-in"><label>Sale ৳<input data-f="s" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.s??'')}"></label><label>Collection ৳<input data-f="c" type="number" inputmode="decimal" min="0" step="any" value="${esc(r.c??'')}"></label></div></div>`}).join(''):'<div class="empty">'+(C.cust.length?'No chemist matches.':'Add your chemists above with their opening due.')+'</div>';
+}
+function crEndEd(){crEd=null;$('crName').value='';$('crOb').value='';$('crAddBtn').textContent='+ Add chemist';$('crCancel').hidden=true;$('crAdd').classList.remove('editing')}
+$('crAdd').onsubmit=ev=>{ev.preventDefault();const n=$('crName').value.trim(),ob=+$('crOb').value||0;if(!n){$('crName').focus();return}
+  if(C.cust.some(c=>c.id!==crEd&&c.n.toLowerCase()===n.toLowerCase())){$('crMsg').textContent='"'+n+'" is already in the list';return}
+  if(crEd){const c=C.cust.find(c=>c.id===crEd);if(c){c.n=n;c.ob=ob}}else C.cust.push({id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),n,ob});
+  crEndEd();crRender();save()};
+$('crCancel').onclick=crEndEd;
+$('crList').addEventListener('change',ev=>{const i=ev.target.closest('input[data-f]');if(!i)return;const id=i.closest('.cr-it').dataset.id;
+  const D=C.days[cur]||(C.days[cur]={}),r=D[id]||(D[id]={}),f=i.dataset.f;
+  if(i.value===''||!(+i.value>0))delete r[f];else r[f]=+i.value;
+  if(!Object.keys(r).length)delete D[id];if(!Object.keys(D).length)delete C.days[cur];
+  crRender(true);save()});
+$('crList').addEventListener('click',ev=>{const row=ev.target.closest('.cr-it');if(!row)return;const id=row.dataset.id,c=C.cust.find(x=>x.id===id);if(!c)return;
+  if(ev.target.closest('.ed')){crEd=id;$('crName').value=c.n;$('crOb').value=c.ob||'';$('crAddBtn').textContent='Update chemist';$('crCancel').hidden=false;$('crAdd').classList.add('editing');$('crAdd').scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(ev.target.closest('.x')){if(Object.values(C.days).some(D=>D[id])){$('crMsg').textContent=c.n+' has entries. Clear its sale and collection first.';return}
+    C.cust=C.cust.filter(x=>x.id!==id);if(crEd===id)crEndEd();crRender();save();$('crMsg').textContent='Removed '+c.n}});
+$('crQ').oninput=()=>crRender();
+$('crRepN').onchange=()=>{C.rep=$('crRepN').value.trim();save()};
+$('crCode').onchange=()=>{C.code=$('crCode').value.trim();save()};
+$('crCopy').onclick=async()=>{const due=crDues(cur),D=C.days[cur]||{};let ts=0,tc=0,td=0;const L=[];
+  for(const c of C.cust){const r=D[c.id]||{},s=+r.s||0,co=+r.c||0;ts+=s;tc+=co;td+=due[c.id];if(s||co||due[c.id])L.push((L.length+1)+'. '+c.n+' – Sale ৳'+fmt(s)+', Coll ৳'+fmt(co)+', Due ৳'+fmt(due[c.id]))}
+  const t=['Credit report – '+(C.rep||'')+(C.code?' ('+C.code+')':''),nice(cur),'Sales: ৳'+fmt(ts)+' | Collection: ৳'+fmt(tc),'Total due: ৳'+fmt(td),'',...L].join('\n');
+  try{await navigator.clipboard.writeText(t);$('crMsg').textContent='Copied – paste it in WhatsApp'}catch(e){$('crMsg').textContent='Copy not allowed here'}};
+async function saveBook(X,wb,fn,M){const buf=X.write(wb,{bookType:'xlsx',type:'array'});
+  let dl=null;try{dl=window.claude?.use?await window.claude.use('downloads'):null}catch(e){}
+  if(dl){try{await dl.save({filename:fn,data:buf});M('Excel file saved')}catch(e){M(e&&e.code==='declined'?'Download cancelled':e&&e.code==='host_unavailable'?'This app cannot save files here. Open the app in a browser to download.':'Could not save the file')}}
+  else{const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const l=document.createElement('a');l.href=u;l.download=fn;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);M('Excel file downloaded – check your Downloads folder')}}
+{const d=parse(cur);$('crRt').value=cur;$('crRf').value=iso(new Date(d.getFullYear(),d.getMonth(),1))}
+$('crXl').onclick=async()=>{const a=$('crRf').value,b=$('crRt').value,M=t=>$('crXmsg').textContent=t;
+  if(!a||!b||a>b){M('Choose a valid From and To date');return}
+  M('Preparing…');let X;try{X=await loadXLSX()}catch(e){M('Internet is needed the first time to make the Excel file');return}
+  const p=parse(a);p.setDate(p.getDate()-1);const due0=crDues(iso(p)),due={...due0},T={};C.cust.forEach(c=>T[c.id]=[0,0]);
+  const Dy=[['Date','Sales','Collection','Total due']],Dt=[['Date','Chemist','Sale','Collection','Due after']];
+  for(let d=parse(a);iso(d)<=b;d.setDate(d.getDate()+1)){const k=iso(d),D=C.days[k]||{};let s=0,co=0;
+    for(const c of C.cust){const r=D[c.id];if(!r)continue;const rs=+r.s||0,rc=+r.c||0;due[c.id]+=rs-rc;T[c.id][0]+=rs;T[c.id][1]+=rc;s+=rs;co+=rc;Dt.push([dmy(k),c.n,rs,rc,due[c.id]])}
+    Dy.push([dmy(k),s,co,Object.values(due).reduce((x,y)=>x+y,0)])}
+  const Cs=[['Chemist','Opening due','Sales','Collection','Closing due','Collection %']],t=[0,0,0,0];
+  for(const c of C.cust){const[s,co]=T[c.id],o=due0[c.id];Cs.push([c.n,o,s,co,due[c.id],(o+s)>0?Math.round(co/(o+s)*1000)/10:0]);t[0]+=o;t[1]+=s;t[2]+=co;t[3]+=due[c.id]}
+  Cs.push([]);Cs.push(['Total',...t,(t[0]+t[1])>0?Math.round(t[2]/(t[0]+t[1])*1000)/10:0]);
+  const head=[[(C.rep||'')+(C.code?' ('+C.code+')':'')+' – '+dmy(a)+' to '+dmy(b)],[]];
+  const wb=X.utils.book_new(),add=(rows,name,w)=>{const ws=X.utils.aoa_to_sheet(head.concat(rows));ws['!cols']=rows[0].map((h,i)=>({wch:w[i]||14}));X.utils.book_append_sheet(wb,ws,name)};
+  add(Cs,'Chemist summary',[26,14,14,14,14,14]);add(Dy,'Daily',[12,14,14,14]);add(Dt,'Details',[12,26,12,12,14]);
+  await saveBook(X,wb,'Credit '+(C.code||'report')+' '+a+' to '+b+'.xlsx',M)};
+function tab(t){const cr=t==='cr';$('cashView').hidden=cr;$('credView').hidden=!cr;$('tCash').setAttribute('aria-selected',!cr);$('tCred').setAttribute('aria-selected',cr);try{localStorage.setItem('cb_tab',cr?'cr':'cash')}catch(e){}}
+$('tCash').onclick=()=>tab('cash');$('tCred').onclick=()=>tab('cr');
+{let t0='cash';try{t0=localStorage.getItem('cb_tab')||'cash'}catch(e){}tab(t0)}
 render();
 window.claude?.use?.('artifact').then(a=>{art=a}).catch(()=>{});
 }
